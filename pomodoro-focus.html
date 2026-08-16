@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Focus Glass · Pomodoro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  // Defined before the async Spotify script loads, so we never miss the ready callback.
+  window.onSpotifyIframeApiReady = function(IFrameAPIObj){
+    window.__spotifyIFrameAPI = IFrameAPIObj;
+    if (window.__onSpotifyReadyCallback) window.__onSpotifyReadyCallback(IFrameAPIObj);
+  };
+</script>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
+<style>
+  :root{
+    --glass-bg: rgba(14,18,24,0.42);
+    --glass-bg-strong: rgba(10,13,18,0.55);
+    --glass-border: rgba(255,255,255,0.16);
+    --glass-border-hi: rgba(255,255,255,0.32);
+    --text-primary: #F6F3EC;
+    --text-muted: #B9C1CC;
+    --text-faint: #7C8695;
+    --work-1: #5EEAD4;
+    --work-2: #A78BFA;
+    --break-1: #FFC978;
+    --break-2: #FF8B7D;
+    --accent-1: var(--work-1);
+    --accent-2: var(--work-2);
+    --radius-lg: 28px;
+    --radius-md: 18px;
+    --radius-sm: 12px;
+  }
+
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    font-family:'Plus Jakarta Sans', system-ui, sans-serif;
+    color: var(--text-primary);
+    min-height:100vh;
+    overflow-x:hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- background crossfade ---------- */
+  .bg-layer{
+    position:fixed; inset:0;
+    background-size:cover;
+    background-position:center;
+    z-index:-2;
+    opacity:0;
+    transition: opacity 1.8s ease;
+    filter: saturate(1.05) brightness(0.72);
+  }
+  .bg-layer.visible{ opacity:1; }
+  .bg-scrim{
+    position:fixed; inset:0; z-index:-1;
+    background:
+      radial-gradient(ellipse at 50% 20%, rgba(0,0,0,0.05), rgba(0,0,0,0.45) 70%),
+      linear-gradient(180deg, rgba(6,8,11,0.35) 0%, rgba(6,8,11,0.55) 100%);
+    pointer-events:none;
+  }
+
+  /* ---------- layout ---------- */
+  .app{
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding: 32px 20px;
+    gap: 18px;
+  }
+
+  .screen{ width:100%; display:flex; flex-direction:column; align-items:center; gap:18px; }
+  .hidden{ display:none !important; }
+
+  /* ---------- glass card ---------- */
+  .glass{
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    box-shadow: 0 8px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+
+  .card{
+    width: min(420px, 92vw);
+    padding: clamp(24px, 5vw, 40px);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap: 22px;
+  }
+
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .eyebrow .dot{
+    width:6px; height:6px; border-radius:50%;
+    background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  }
+
+  h1{
+    font-size: clamp(22px, 5vw, 28px);
+    font-weight: 800;
+    margin: 0;
+    letter-spacing: -0.01em;
+    text-align:center;
+  }
+  .subtitle{
+    color: var(--text-muted);
+    font-size: 14px;
+    text-align:center;
+    margin: -12px 0 4px;
+    line-height:1.5;
+  }
+
+  /* ---------- form ---------- */
+  .field{ width:100%; display:flex; flex-direction:column; gap:6px; }
+  .field label{
+    font-size: 12px;
+    font-weight:600;
+    letter-spacing:0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .field input{
+    width:100%;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    color: var(--text-primary);
+    font-family:'Plus Jakarta Sans', sans-serif;
+    font-size: 15px;
+    outline: none;
+    transition: border-color .2s ease, background .2s ease;
+  }
+  .field input::placeholder{ color: var(--text-faint); }
+  .field input:focus-visible{
+    border-color: var(--glass-border-hi);
+    background: rgba(255,255,255,0.1);
+  }
+  .row2{ width:100%; display:flex; gap:12px; }
+  .row2 .field{ flex:1; }
+
+  .hint{ font-size:12px; color:var(--text-faint); margin-top:2px; }
+
+  /* ---------- buttons ---------- */
+  button{
+    font-family:'Plus Jakarta Sans', sans-serif;
+    cursor:pointer;
+    border:none;
+    outline:none;
+  }
+  .btn-primary{
+    width:100%;
+    padding: 14px 18px;
+    border-radius: var(--radius-sm);
+    font-size:15px;
+    font-weight:700;
+    letter-spacing:0.01em;
+    color: #0B0F14;
+    background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+    transition: transform .15s ease, box-shadow .15s ease;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+  }
+  .btn-primary:hover{ transform: translateY(-1px); }
+  .btn-primary:active{ transform: translateY(0); }
+  .btn-primary:focus-visible{ box-shadow: 0 0 0 3px rgba(255,255,255,0.4); }
+
+  .controls{ display:flex; gap:10px; width:100%; }
+  .btn-ghost{
+    flex:1;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: rgba(255,255,255,0.08);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight:600;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .btn-ghost:hover{ background: rgba(255,255,255,0.14); }
+  .btn-ghost:focus-visible{ border-color: var(--glass-border-hi); }
+
+  /* ---------- ring ---------- */
+  .ring-wrap{ position:relative; width: clamp(190px, 50vw, 230px); height: clamp(190px, 50vw, 230px); }
+  .ring-wrap svg{ width:100%; height:100%; transform: rotate(-90deg); }
+  .ring-track{ fill:none; stroke: rgba(255,255,255,0.14); stroke-width:8; }
+  .ring-progress{
+    fill:none; stroke-width:8; stroke-linecap:round;
+    stroke: url(#ringGradient);
+    transition: stroke-dashoffset 1s linear;
+  }
+  .ring-center{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:4px;
+  }
+  .time{
+    font-family:'JetBrains Mono', monospace;
+    font-size: clamp(34px, 9vw, 44px);
+    font-weight:700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .phase-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color: var(--text-muted);
+  }
+
+  .goal-chip{
+    max-width:100%;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--glass-border);
+    font-size: 13px;
+    color: var(--text-muted);
+    text-align:center;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+
+  /* ---------- dots ---------- */
+  .dots{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .rdot{
+    width:9px; height:9px; border-radius:50%;
+    background: rgba(255,255,255,0.18);
+    transition: background .3s ease, transform .3s ease;
+  }
+  .rdot.done{ background: linear-gradient(135deg, var(--work-1), var(--work-2)); }
+  .rdot.active{ background: rgba(255,255,255,0.6); transform: scale(1.3); }
+
+  /* ---------- quote placard ---------- */
+  .placard{
+    width: min(420px, 92vw);
+    padding: 16px 22px;
+    text-align:center;
+    display:flex;
+    flex-direction:column;
+    gap: 6px;
+    min-height: 58px;
+    justify-content:center;
+  }
+  .placard-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing:0.16em;
+    text-transform:uppercase;
+    color: var(--text-faint);
+  }
+  .placard-quote{
+    font-size: 14.5px;
+    line-height:1.5;
+    color: var(--text-primary);
+    font-style: italic;
+    transition: opacity .35s ease;
+  }
+  .placard-quote.fading{ opacity:0; }
+
+  /* ---------- complete screen ---------- */
+  .complete-emoji{ font-size:40px; }
+  .stats{
+    display:flex; gap:24px; justify-content:center; width:100%;
+  }
+  .stat{ display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .stat .num{ font-family:'JetBrains Mono', monospace; font-size:22px; font-weight:700; }
+  .stat .lbl{ font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.08em; }
+
+  footer{
+    font-size: 11px;
+    color: rgba(255,255,255,0.35);
+    text-align:center;
+  }
+
+  /* ---------- topbar (fullscreen / music) ---------- */
+  .topbar{
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    display:flex;
+    gap: 10px;
+    z-index: 60;
+  }
+  .icon-btn{
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    display:flex; align-items:center; justify-content:center;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    color: var(--text-primary);
+    transition: background .15s ease, border-color .15s ease, transform .15s ease;
+  }
+  .icon-btn:hover{ background: rgba(255,255,255,0.14); transform: translateY(-1px); }
+  .icon-btn:focus-visible{ border-color: var(--glass-border-hi); }
+  .icon-btn.active{ border-color: var(--glass-border-hi); background: rgba(255,255,255,0.16); }
+
+  /* ---------- music panel ---------- */
+  .music-panel{
+    position: fixed;
+    top: 72px;
+    right: 20px;
+    width: 300px;
+    max-width: 88vw;
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: 18px;
+    display:flex;
+    flex-direction:column;
+    gap: 12px;
+    z-index: 55;
+  }
+  .music-panel.hidden{ display:none; }
+  .music-panel-header{
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .preset-row{ display:flex; flex-wrap:wrap; gap:8px; }
+  .chip{
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    cursor:pointer;
+    transition: background .15s ease;
+  }
+  .chip:hover{ background: rgba(255,255,255,0.16); }
+
+  .music-input-row{ display:flex; gap:8px; }
+  .music-input-row input{
+    flex:1;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    color: var(--text-primary);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 13px;
+    outline:none;
+    min-width: 0;
+  }
+  .music-input-row input::placeholder{ color: var(--text-faint); }
+  .music-input-row button{
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    flex-shrink:0;
+  }
+
+  #spotifyEmbedRoot{
+    border-radius: 12px;
+    overflow:hidden;
+    min-height: 8px;
+    background: rgba(255,255,255,0.03);
+  }
+  #spotifyEmbedRoot iframe{ border-radius: 12px; display:block; }
+
+  .autoplay-toggle{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor:pointer;
+  }
+  .autoplay-toggle input{ accent-color: #5EEAD4; }
+
+  @media (prefers-reduced-motion: reduce){
+    .bg-layer{ transition: opacity .01s linear; }
+    .ring-progress{ transition: none; }
+    .placard-quote{ transition: none; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="bg-layer visible" id="bgA"></div>
+  <div class="bg-layer" id="bgB"></div>
+  <div class="bg-scrim"></div>
+
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop id="gradStop1" offset="0%" stop-color="#5EEAD4"/>
+        <stop id="gradStop2" offset="100%" stop-color="#A78BFA"/>
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <div class="topbar">
+    <button class="icon-btn" id="musicBtn" type="button" aria-label="Toggle music panel" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    </button>
+    <button class="icon-btn" id="fullscreenBtn" type="button" aria-label="Enter full screen"></button>
+  </div>
+
+  <div class="glass music-panel hidden" id="musicPanel">
+    <div class="music-panel-header">Focus music</div>
+    <div class="preset-row">
+      <button class="chip" type="button" data-type="playlist" data-id="37i9dQZF1DWWQRwui0ExPn">Lo-Fi Beats</button>
+      <button class="chip" type="button" data-type="playlist" data-id="37i9dQZF1DWZeKCadgRdKQ">Deep Focus</button>
+      <button class="chip" type="button" data-type="playlist" data-id="37i9dQZF1DX4sWSpwq3LiO">Peaceful Piano</button>
+      <button class="chip" type="button" data-type="playlist" data-id="37i9dQZF1DX8NTLI2TtZa6">Instrumental Study</button>
+    </div>
+    <div class="music-input-row">
+      <input type="text" id="spotifyInput" placeholder="Paste a Spotify track/album/playlist link">
+      <button class="btn-ghost" type="button" id="spotifyLoadBtn">Load</button>
+    </div>
+    <p class="hint" id="spotifyStatus">Nothing loaded yet.</p>
+    <div id="spotifyEmbedRoot"></div>
+    <label class="autoplay-toggle">
+      <input type="checkbox" id="autoResumeToggle" checked>
+      <span>Resume music automatically each focus round</span>
+    </label>
+  </div>
+
+  <div class="app">
+
+    <!-- SETUP SCREEN -->
+    <section class="screen" id="setupScreen">
+      <div class="glass card">
+        <div class="eyebrow"><span class="dot"></span>Focus Glass</div>
+        <h1>Set up your session</h1>
+        <p class="subtitle">Tell it what you're working toward — the timing and the pep talks both follow from this.</p>
+
+        <form id="setupForm" style="width:100%; display:flex; flex-direction:column; gap:16px;">
+          <div class="field">
+            <label for="goalInput">Session goal</label>
+            <input type="text" id="goalInput" placeholder="e.g. Finish the research outline" maxlength="120">
+          </div>
+
+          <div class="row2">
+            <div class="field">
+              <label for="workInput">Focus length (min)</label>
+              <input type="number" id="workInput" value="25" min="1" max="180" required>
+            </div>
+            <div class="field">
+              <label for="breakInput">Break length (min)</label>
+              <input type="number" id="breakInput" value="5" min="1" max="60" required>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="roundsInput">Number of pomodoros</label>
+            <input type="number" id="roundsInput" value="4" min="1" max="12" required>
+          </div>
+
+          <button type="submit" class="btn-primary">Start focusing</button>
+          <p class="hint" id="setupError" style="color:#FF8B7D; display:none;"></p>
+        </form>
+      </div>
+      <footer>Backgrounds and quotes shift every round. Stays local — nothing is saved.</footer>
+    </section>
+
+    <!-- TIMER SCREEN -->
+    <section class="screen hidden" id="timerScreen">
+      <div class="glass card">
+        <div class="eyebrow" id="phaseEyebrow"><span class="dot"></span>Round 1 of 4 · Focus</div>
+        <div class="goal-chip" id="goalChip">Your goal</div>
+
+        <div class="ring-wrap">
+          <svg viewBox="0 0 200 200">
+            <circle class="ring-track" cx="100" cy="100" r="88"></circle>
+            <circle class="ring-progress" id="ringProgress" cx="100" cy="100" r="88"></circle>
+          </svg>
+          <div class="ring-center">
+            <div class="time" id="timeDisplay">25:00</div>
+            <div class="phase-label" id="phaseLabelSmall">Focus</div>
+          </div>
+        </div>
+
+        <div class="dots" id="dotsWrap"></div>
+
+        <div class="controls">
+          <button class="btn-ghost" id="pauseBtn">Pause</button>
+          <button class="btn-ghost" id="skipBtn">Skip</button>
+          <button class="btn-ghost" id="endBtn">End</button>
+        </div>
+      </div>
+
+      <div class="glass placard">
+        <div class="placard-label" id="placardLabel">Finding your line</div>
+        <div class="placard-quote" id="placardQuote">Loading a thought for this round…</div>
+      </div>
+    </section>
+
+    <!-- COMPLETE SCREEN -->
+    <section class="screen hidden" id="completeScreen">
+      <div class="glass card">
+        <div class="complete-emoji">🌤️</div>
+        <h1>Session complete</h1>
+        <p class="subtitle" id="completeGoalLine">Nice work.</p>
+        <div class="stats">
+          <div class="stat"><div class="num" id="statRounds">0</div><div class="lbl">Rounds</div></div>
+          <div class="stat"><div class="num" id="statMinutes">0</div><div class="lbl">Focus min</div></div>
+        </div>
+        <button class="btn-primary" id="restartBtn">Start another session</button>
+      </div>
+    </section>
+
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ================= CONFIG ================= */
+  const BACKGROUNDS = [
+    "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1519681393784-d120267933ba?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1454496522488-7a8e488e8606?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1501436513145-30f24e19fcc8?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?q=80&w=1920&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1447752875215-b2761acb3c5d?q=80&w=1920&auto=format&fit=crop"
+  ];
+  const FALLBACK_GRADIENTS = [
+    "linear-gradient(135deg,#1f2937,#111827)",
+    "linear-gradient(135deg,#0f2027,#203a43)",
+    "linear-gradient(135deg,#232526,#414345)",
+    "linear-gradient(135deg,#16222a,#3a6073)"
+  ];
+  const ENTER_FS_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+  const EXIT_FS_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
+
+  const FALLBACK_QUOTES = [
+    "One clean round of attention is worth more than three scattered ones.",
+    "You don't need to feel ready. You just need to start the round.",
+    "Small, finished things beat big, imagined things.",
+    "The timer is short on purpose — just carry it to zero.",
+    "Progress hides inside boring, repeated rounds.",
+    "This round doesn't need to be perfect, only done.",
+    "Close one tab in your head and open the work instead.",
+    "Momentum is built, not found.",
+    "You're allowed to do this badly on the first pass.",
+    "Right now, the goal is just the next few minutes.",
+    "Rest counts as part of the work.",
+    "Let this round be smaller than your doubt about it.",
+    "Nobody sees the rounds. They see what the rounds built.",
+    "Steady beats fast when fast keeps stopping.",
+    "Set the noise down for twenty-five minutes.",
+    "The version of you after this round knows more than you do now.",
+    "Today's goal doesn't need company from yesterday's excuses.",
+    "A short break is not a lost round — it's part of the next one.",
+    "You chose this goal for a reason. Borrow that reason for one round.",
+    "Discipline is just kindness to your future self."
+  ];
+
+  /* ================= STATE ================= */
+  let settings = { goal: "", workMin: 25, breakMin: 5, rounds: 4 };
+  let phases = [];
+  let phaseIndex = 0;
+  let remainingSeconds = 0;
+  let timerHandle = null;
+  let isRunning = false;
+  let usedQuotes = [];
+  let usedBackgrounds = [];
+  let activeLayerKey = "a";
+  let completedWorkRounds = 0;
+
+  let spotifyIFrameAPI = window.__spotifyIFrameAPI || null;
+  window.__onSpotifyReadyCallback = function(api){ spotifyIFrameAPI = api; };
+  let spotifyController = null;
+  let musicHasLoaded = false;
+  let musicIsPaused = true;
+
+  /* ================= DOM ================= */
+  const $ = (id) => document.getElementById(id);
+  const setupScreen = $("setupScreen");
+  const timerScreen = $("timerScreen");
+  const completeScreen = $("completeScreen");
+  const setupForm = $("setupForm");
+  const setupError = $("setupError");
+
+  const bgLayers = { a: $("bgA"), b: $("bgB") };
+  const ringProgress = $("ringProgress");
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 88;
+  ringProgress.style.strokeDasharray = RING_CIRCUMFERENCE.toFixed(2);
+  ringProgress.style.strokeDashoffset = "0";
+
+  /* ================= HELPERS ================= */
+  function pad(n){ return n.toString().padStart(2,"0"); }
+
+  function formatTime(sec){
+    const m = Math.floor(sec/60);
+    const s = sec%60;
+    return `${pad(m)}:${pad(s)}`;
+  }
+
+  function pickUnique(pool, usedArr){
+    if (usedArr.length >= pool.length) usedArr.length = 0; // reset once exhausted
+    let choice;
+    do { choice = pool[Math.floor(Math.random()*pool.length)]; }
+    while (usedArr.includes(choice) && usedArr.length < pool.length);
+    usedArr.push(choice);
+    return choice;
+  }
+
+  function buildPhases(s){
+    const list = [];
+    for (let r = 1; r <= s.rounds; r++){
+      list.push({ type:"work", round:r, seconds: s.workMin*60 });
+      if (r < s.rounds){
+        list.push({ type:"break", round:r, seconds: s.breakMin*60 });
+      }
+    }
+    return list;
+  }
+
+  /* ================= BACKGROUND ================= */
+  function swapBackground(){
+    const url = pickUnique(BACKGROUNDS, usedBackgrounds);
+    const nextKey = activeLayerKey === "a" ? "b" : "a";
+    const nextEl = bgLayers[nextKey];
+    const curEl = bgLayers[activeLayerKey];
+
+    const img = new Image();
+    img.onload = () => applyBg(nextEl, curEl, `url("${url}")`, nextKey);
+    img.onerror = () => {
+      const grad = FALLBACK_GRADIENTS[Math.floor(Math.random()*FALLBACK_GRADIENTS.length)];
+      applyBg(nextEl, curEl, grad, nextKey);
+    };
+    img.src = url;
+  }
+
+  function applyBg(nextEl, curEl, cssBg, nextKey){
+    nextEl.style.backgroundImage = cssBg;
+    requestAnimationFrame(() => {
+      nextEl.classList.add("visible");
+      curEl.classList.remove("visible");
+      activeLayerKey = nextKey;
+    });
+  }
+
+  /* ================= QUOTES ================= */
+  async function loadQuote(phase){
+    const quoteEl = $("placardQuote");
+    const labelEl = $("placardLabel");
+    quoteEl.classList.add("fading");
+    labelEl.textContent = "Finding your line";
+
+    const goalText = settings.goal && settings.goal.trim() ? settings.goal.trim() : "getting focused work done";
+    const tone = phase.type === "work"
+      ? `a short, original, motivational one-liner (max 18 words) to help someone stay focused on this goal: "${goalText}"`
+      : `a short, original, encouraging one-liner (max 18 words) for someone taking a short break while working on this goal: "${goalText}"`;
+
+    let quoteText;
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6",
+          max_tokens: 1000,
+          messages: [{
+            role: "user",
+            content: `Write ${tone}. Do not use or paraphrase a famous quote and do not attribute it to any real person — write an original line. Avoid repeating the spirit of these already-used lines: ${JSON.stringify(usedQuotes.slice(-10))}. Respond with ONLY raw JSON and nothing else, no markdown fences, in exactly this format: {"quote":"..."}`
+          }]
+        })
+      });
+      const data = await res.json();
+      const raw = (data.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+      const clean = raw.replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(clean);
+      if (parsed.quote && typeof parsed.quote === "string" && parsed.quote.trim()){
+        quoteText = parsed.quote.trim();
+      } else {
+        throw new Error("empty quote");
+      }
+    } catch (err){
+      quoteText = pickUnique(FALLBACK_QUOTES, usedQuotes.filter(q => FALLBACK_QUOTES.includes(q)));
+    }
+
+    usedQuotes.push(quoteText);
+    labelEl.textContent = phase.type === "work" ? "For this round" : "While you rest";
+    quoteEl.textContent = quoteText;
+    quoteEl.classList.remove("fading");
+  }
+
+  /* ================= RING / PHASE COLOR ================= */
+  function setPhaseColors(type){
+    const root = document.documentElement.style;
+    if (type === "work"){
+      root.setProperty("--accent-1","#5EEAD4");
+      root.setProperty("--accent-2","#A78BFA");
+      $("gradStop1").setAttribute("stop-color","#5EEAD4");
+      $("gradStop2").setAttribute("stop-color","#A78BFA");
+    } else {
+      root.setProperty("--accent-1","#FFC978");
+      root.setProperty("--accent-2","#FF8B7D");
+      $("gradStop1").setAttribute("stop-color","#FFC978");
+      $("gradStop2").setAttribute("stop-color","#FF8B7D");
+    }
+  }
+
+  function updateRing(){
+    const phase = phases[phaseIndex];
+    const fraction = remainingSeconds / phase.seconds;
+    const offset = RING_CIRCUMFERENCE * (1 - fraction);
+    ringProgress.style.strokeDashoffset = offset.toFixed(2);
+  }
+
+  /* ================= DOTS ================= */
+  function renderDots(){
+    const wrap = $("dotsWrap");
+    wrap.innerHTML = "";
+    for (let r = 1; r <= settings.rounds; r++){
+      const d = document.createElement("div");
+      d.className = "rdot";
+      d.id = "dot-" + r;
+      wrap.appendChild(d);
+    }
+  }
+  function updateDots(currentRound, currentType){
+    for (let r = 1; r <= settings.rounds; r++){
+      const d = $("dot-" + r);
+      if (!d) continue;
+      d.classList.remove("active","done");
+      if (r < currentRound || (r === currentRound && currentType === "break")){
+        d.classList.add("done");
+      } else if (r === currentRound){
+        d.classList.add("active");
+      }
+    }
+  }
+
+  /* ================= PHASE FLOW ================= */
+  function loadPhase(index){
+    const phase = phases[index];
+    remainingSeconds = phase.seconds;
+    setPhaseColors(phase.type);
+
+    const label = phase.type === "work" ? "Focus" : "Break";
+    $("phaseEyebrow").innerHTML = `<span class="dot"></span>Round ${phase.round} of ${settings.rounds} · ${label}`;
+    $("phaseLabelSmall").textContent = label;
+    $("timeDisplay").textContent = formatTime(remainingSeconds);
+    updateDots(phase.round, phase.type);
+    updateRing();
+    swapBackground();
+    loadQuote(phase);
+    updateTabTitle();
+    maybeResumeMusic(phase);
+  }
+
+  function tick(){
+    remainingSeconds--;
+    if (remainingSeconds < 0){
+      if (phases[phaseIndex].type === "work") completedWorkRounds++;
+      playChime();
+      phaseIndex++;
+      if (phaseIndex >= phases.length){
+        finishSession();
+        return;
+      }
+      loadPhase(phaseIndex);
+      return;
+    }
+    $("timeDisplay").textContent = formatTime(remainingSeconds);
+    updateRing();
+    updateTabTitle();
+  }
+
+  function updateTabTitle(){
+    const label = phases[phaseIndex].type === "work" ? "Focus" : "Break";
+    document.title = `${formatTime(remainingSeconds)} · ${label}`;
+  }
+
+  function startTimer(){
+    if (timerHandle) clearInterval(timerHandle);
+    isRunning = true;
+    $("pauseBtn").textContent = "Pause";
+    timerHandle = setInterval(tick, 1000);
+  }
+  function pauseTimer(){
+    isRunning = false;
+    $("pauseBtn").textContent = "Resume";
+    clearInterval(timerHandle);
+  }
+  function togglePause(){
+    if (isRunning) pauseTimer(); else startTimer();
+  }
+  function skipPhase(){
+    clearInterval(timerHandle);
+    if (phases[phaseIndex].type === "work") completedWorkRounds++;
+    phaseIndex++;
+    if (phaseIndex >= phases.length){ finishSession(); return; }
+    loadPhase(phaseIndex);
+    if (isRunning) startTimer();
+  }
+
+  function finishSession(){
+    clearInterval(timerHandle);
+    document.title = "Focus Glass";
+    $("statRounds").textContent = completedWorkRounds;
+    $("statMinutes").textContent = completedWorkRounds * settings.workMin;
+    $("completeGoalLine").textContent = settings.goal
+      ? `You put focused time toward: "${settings.goal}"`
+      : "You put in the rounds. That's the whole game.";
+    showScreen(completeScreen);
+  }
+
+  function endSessionEarly(){
+    clearInterval(timerHandle);
+    if (!confirm("End this session now?")) return;
+    finishSession();
+  }
+
+  /* ================= CHIME ================= */
+  let audioCtx = null;
+  function playChime(){
+    try{
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      [0, 0.18].forEach((delay, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = i === 0 ? 660 : 880;
+        gain.gain.setValueAtTime(0.0001, now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + delay + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.4);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + 0.45);
+      });
+    } catch(e){ /* audio not available, fail silently */ }
+  }
+
+  /* ================= FULLSCREEN ================= */
+  const fsBtn = $("fullscreenBtn");
+
+  function isFullscreen(){
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+  }
+  function updateFsIcon(){
+    fsBtn.innerHTML = isFullscreen() ? EXIT_FS_SVG : ENTER_FS_SVG;
+    fsBtn.setAttribute("aria-label", isFullscreen() ? "Exit full screen" : "Enter full screen");
+  }
+  function toggleFullscreen(){
+    const el = document.documentElement;
+    if (!isFullscreen()){
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) req.call(el);
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (exit) exit.call(document);
+    }
+  }
+  fsBtn.addEventListener("click", toggleFullscreen);
+  ["fullscreenchange","webkitfullscreenchange","MSFullscreenChange"].forEach(evt =>
+    document.addEventListener(evt, updateFsIcon)
+  );
+  updateFsIcon();
+
+  /* ================= SPOTIFY ================= */
+  const musicBtn = $("musicBtn");
+  const musicPanel = $("musicPanel");
+  const spotifyStatus = $("spotifyStatus");
+  const spotifyEmbedRoot = $("spotifyEmbedRoot");
+
+  function toggleMusicPanel(forceState){
+    const willShow = typeof forceState === "boolean" ? forceState : musicPanel.classList.contains("hidden");
+    musicPanel.classList.toggle("hidden", !willShow);
+    musicBtn.classList.toggle("active", willShow);
+    musicBtn.setAttribute("aria-expanded", willShow ? "true" : "false");
+  }
+  musicBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleMusicPanel();
+  });
+  document.addEventListener("click", (e) => {
+    if (!musicPanel.classList.contains("hidden") &&
+        !musicPanel.contains(e.target) &&
+        e.target !== musicBtn && !musicBtn.contains(e.target)){
+      toggleMusicPanel(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") toggleMusicPanel(false);
+  });
+
+  function parseSpotifyInput(value){
+    value = (value || "").trim();
+    let m = value.match(/spotify:(track|album|playlist|episode|show):([a-zA-Z0-9]+)/);
+    if (m) return { type: m[1], id: m[2] };
+    m = value.match(/open\.spotify\.com\/(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/);
+    if (m) return { type: m[1], id: m[2] };
+    return null;
+  }
+
+  function loadSpotifyUri(uri, retries){
+    retries = retries || 0;
+    if (!spotifyIFrameAPI){
+      if (retries > 20){
+        spotifyStatus.textContent = "Spotify player couldn't load — check your connection.";
+        return;
+      }
+      setTimeout(() => loadSpotifyUri(uri, retries + 1), 300);
+      return;
+    }
+    if (spotifyController && typeof spotifyController.loadUri === "function"){
+      spotifyController.loadUri(uri);
+      musicHasLoaded = true;
+      return;
+    }
+    spotifyIFrameAPI.createController(spotifyEmbedRoot, { uri: uri, width: "100%", height: 152 }, (controller) => {
+      spotifyController = controller;
+      musicHasLoaded = true;
+      controller.addListener("ready", () => {});
+      controller.addListener("playback_update", (e) => {
+        if (e && e.data && typeof e.data.isPaused === "boolean"){
+          musicIsPaused = e.data.isPaused;
+        }
+      });
+    });
+  }
+
+  function loadFromInput(){
+    const parsed = parseSpotifyInput($("spotifyInput").value);
+    if (!parsed){
+      spotifyStatus.textContent = "Couldn't read that — paste a Spotify track, album, or playlist link.";
+      return;
+    }
+    loadSpotifyUri(`spotify:${parsed.type}:${parsed.id}`);
+    spotifyStatus.textContent = "Loaded.";
+  }
+
+  $("spotifyLoadBtn").addEventListener("click", loadFromInput);
+  $("spotifyInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter"){ e.preventDefault(); loadFromInput(); }
+  });
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      loadSpotifyUri(`spotify:${chip.dataset.type}:${chip.dataset.id}`);
+      spotifyStatus.textContent = `Loaded: ${chip.textContent}`;
+      $("spotifyInput").value = "";
+    });
+  });
+
+  function maybeResumeMusic(phase){
+    if (phase.type !== "work") return;
+    if (!musicHasLoaded || !spotifyController) return;
+    if (!$("autoResumeToggle").checked) return;
+    if (!musicIsPaused) return;
+    try{
+      if (typeof spotifyController.resume === "function") spotifyController.resume();
+      else if (typeof spotifyController.play === "function") spotifyController.play();
+    } catch(err){ /* ignore — embed will still be controllable manually */ }
+  }
+
+  /* ================= SCREENS ================= */
+  function showScreen(el){
+    [setupScreen, timerScreen, completeScreen].forEach(s => s.classList.add("hidden"));
+    el.classList.remove("hidden");
+  }
+
+  /* ================= EVENTS ================= */
+  setupForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    const goal = $("goalInput").value.trim();
+    const workMin = parseInt($("workInput").value, 10);
+    const breakMin = parseInt($("breakInput").value, 10);
+    const rounds = parseInt($("roundsInput").value, 10);
+
+    if (!workMin || workMin < 1 || workMin > 180 ||
+        !breakMin || breakMin < 1 || breakMin > 60 ||
+        !rounds || rounds < 1 || rounds > 12){
+      setupError.textContent = "Check your numbers — focus 1–180 min, break 1–60 min, rounds 1–12.";
+      setupError.style.display = "block";
+      return;
+    }
+    setupError.style.display = "none";
+
+    settings = { goal, workMin, breakMin, rounds };
+    phases = buildPhases(settings);
+    phaseIndex = 0;
+    completedWorkRounds = 0;
+    usedQuotes = [];
+    usedBackgrounds = [];
+
+    $("goalChip").textContent = goal ? goal : "No specific goal set — just focus";
+    renderDots();
+    showScreen(timerScreen);
+    loadPhase(0);
+    startTimer();
+  });
+
+  $("pauseBtn").addEventListener("click", togglePause);
+  $("skipBtn").addEventListener("click", skipPhase);
+  $("endBtn").addEventListener("click", endSessionEarly);
+  $("restartBtn").addEventListener("click", function(){
+    clearInterval(timerHandle);
+    document.title = "Focus Glass";
+    showScreen(setupScreen);
+  });
+
+  document.addEventListener("keydown", function(e){
+    if (timerScreen.classList.contains("hidden")) return;
+    if (e.code === "Space"){
+      e.preventDefault();
+      togglePause();
+    }
+  });
+
+})();
+</script>
+</body>
+</html>
